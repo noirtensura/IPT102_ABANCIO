@@ -1,0 +1,238 @@
+{
+  "model_name": "BiteLens Dual-Backbone Ensemble (Fine-Tuned EfficientNet-B0 + ConvNeXt-Tiny + Clinical Vision)",
+  "backbone": "efficientnet_b0_ft + convnext_tiny",
+  "trained_at": "2026-11-29T20:43:51.053252+00:00",
+  "training_seconds": 1180.65,
+  "feature_count": 884,
+  "deep_feature_count": 768,
+  "clinical_feature_count": 116,
+  "classes": [
+    "mosquito_bite",
+    "flea_bite",
+    "bed_bug_bite",
+    "tick_bite",
+    "ant_bite",
+    "chigger_bite",
+    "spider_bite",
+    "healthy_skin"
+  ],
+  "dataset_counts": {
+    "train": 1007,
+    "train_augmented_views": 3021,
+    "val": 177,
+    "test": 261
+  },
+  "eval_split": "test",
+  "validation_metrics": {
+    "accuracy": 0.8023,
+    "macro_f1": 0.8017
+  },
+  "test_metrics": {
+    "accuracy": 0.728,
+    "top2_accuracy": 0.8697,
+    "macro_precision": 0.7292,
+    "macro_recall": 0.7516,
+    "macro_f1": 0.7342,
+    "effnet_ft_only_accuracy": 0.7165,
+    "convnext_only_accuracy": 0.6667
+  },
+  "per_class": {
+    "mosquito_bite": {
+      "precision": 0.7,
+      "recall": 0.913,
+      "f1": 0.7925,
+      "support": 23
+    },
+    "flea_bite": {
+      "precision": 0.6667,
+      "recall": 0.8,
+      "f1": 0.7273,
+      "support": 25
+    },
+    "bed_bug_bite": {
+      "precision": 0.6905,
+      "recall": 0.5686,
+      "f1": 0.6237,
+      "support": 51
+    },
+    "tick_bite": {
+      "precision": 0.8889,
+      "recall": 0.6857,
+      "f1": 0.7742,
+      "support": 35
+    },
+    "ant_bite": {
+      "precision": 0.7333,
+      "recall": 0.7857,
+      "f1": 0.7586,
+      "support": 28
+    },
+    "chigger_bite": {
+      "precision": 0.6562,
+      "recall": 0.5676,
+      "f1": 0.6087,
+      "support": 37
+    },
+    "spider_bite": {
+      "precision": 0.6774,
+      "recall": 0.7778,
+      "f1": 0.7241,
+      "support": 27
+    },
+    "healthy_skin": {
+      "precision": 0.8205,
+      "recall": 0.9143,
+      "f1": 0.8649,
+      "support": 35
+    }
+  },
+  "confusion_matrix": [
+    [
+      21,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      2,
+      20,
+      1,
+      0,
+      0,
+      2,
+      0,
+      0
+    ],
+    [
+      3,
+      8,
+      29,
+      0,
+      1,
+      5,
+      0,
+      5
+    ],
+    [
+      1,
+      0,
+      0,
+      24,
+      2,
+      1,
+      6,
+      1
+    ],
+    [
+      1,
+      0,
+      2,
+      0,
+      22,
+      2,
+      1,
+      0
+    ],
+    [
+      0,
+      2,
+      9,
+      0,
+      3,
+      21,
+      2,
+      0
+    ],
+    [
+      0,
+      0,
+      1,
+      2,
+      1,
+      1,
+      21,
+      1
+    ],
+    [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      32
+    ]
+  ],
+  "top_features": [
+    {
+      "feature": "blob_count",
+      "importance": 0.01408
+    },
+    {
+      "feature": "core_rim_lum_diff",
+      "importance": 0.01272
+    },
+    {
+      "feature": "dark_punctum_mean",
+      "importance": 0.01202
+    },
+    {
+      "feature": "mean_blob_area",
+      "importance": 0.01201
+    },
+    {
+      "feature": "grad_mean",
+      "importance": 0.0113
+    },
+    {
+      "feature": "dark_punctum_max",
+      "importance": 0.01126
+    },
+    {
+      "feature": "lesion_grad_mean",
+      "importance": 0.01124
+    },
+    {
+      "feature": "max_blob_area",
+      "importance": 0.01121
+    },
+    {
+      "feature": "radial_cov_5",
+      "importance": 0.01115
+    },
+    {
+      "feature": "lesion_area_ratio",
+      "importance": 0.01112
+    },
+    {
+      "feature": "core_rim_red_diff",
+      "importance": 0.01102
+    },
+    {
+      "feature": "outer_ring_coverage",
+      "importance": 0.01098
+    }
+  ],
+  "effnet_blend_weight": 0.65,
+  "calibration_temperature": 0.7946,
+  "calibration_logit_bias": {
+    "mosquito_bite": 0.0046,
+    "flea_bite": 0.0071,
+    "bed_bug_bite": -0.056,
+    "tick_bite": 0.1409,
+    "ant_bite": -0.1217,
+    "chigger_bite": 0.1062,
+    "spider_bite": 0.0064,
+    "healthy_skin": -0.0875
+  },
+  "production_full_dataset": true,
+  "production_trained_at": "2026-11-30T05:55:27.531102+00:00",
+  "production_train_images": 1445,
+  "production_train_views": 4335,
+  "production_training_seconds": 1699.46
+}

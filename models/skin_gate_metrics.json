@@ -1,0 +1,35 @@
+{
+  "trained_at": "2026-11-30T05:05:43.748530+00:00",
+  "training_seconds": 169.8,
+  "threshold": 0.15,
+  "min_knn_ood": 0.4117,
+  "counts": {
+    "skin_train": 1007,
+    "skin_val": 177,
+    "skin_test": 261,
+    "non_skin_train": 562,
+    "non_skin_val": 109,
+    "non_skin_test": 109
+  },
+  "test_metrics": {
+    "accuracy": 0.9946,
+    "human_skin_recall": 0.9923,
+    "non_skin_rejection_rate": 1.0,
+    "human_skin_precision": 1.0,
+    "roc_auc": 1.0,
+    "confusion_matrix_nonskin_vs_skin": [
+      [
+        109,
+        0
+      ],
+      [
+        2,
+        259
+      ]
+    ]
+  },
+  "production_full_dataset": true,
+  "production_trained_at": "2026-11-30T05:58:02.430089+00:00",
+  "production_skin_images": 1445,
+  "production_nonskin_images": 780
+}
