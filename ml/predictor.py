@@ -16,7 +16,7 @@ import joblib
 import numpy as np
 
 from ml.context_fusion import apply_context_fusion
-from ml.features import extract_features_with_summary, generate_analysis_visuals, load_rgb_image
+from ml.features import extract_features_with_summary, generate_analysis_visuals, load_rgb_image, pattern_bounds
 from ml.knowledge_base import MEDICAL_DISCLAIMER, get_class_info
 from ml.skin_gate import DEFAULT_SKIN_GATE_PATH, HumanSkinGate
 
@@ -93,13 +93,17 @@ class BitePatternPredictor:
         return self.model_path.exists()
 
     @property
+    def is_camera_ready(self) -> bool:
+        return self.is_ready and self._skin_gate.is_ready
+
+    @property
     def metrics(self) -> Dict[str, Any]:
         self.load()
         assert self._artifact is not None
         return self._artifact.get("metrics", {})
 
     def predict(
-        self, image_source: Any, context: Dict[str, str] | None = None
+        self, image_source: Any, context: Dict[str, str] | None = None, *, preview: bool = False
     ) -> Dict[str, Any]:
         """Classify an image and return ranked probabilities, visuals, and educational guidance."""
         self.load()
@@ -108,6 +112,8 @@ class BitePatternPredictor:
         pipeline = self._artifact["pipeline"]
         classes: List[str] = self._artifact["classes"]
         use_deep: bool = bool(self._artifact.get("use_deep", False))
+        if preview and not (use_deep and self._skin_gate.is_ready):
+            raise RuntimeError("Live camera analysis requires ConvNeXt and the trained skin gate.")
         clin_scaler = self._artifact.get("clin_scaler")
         clin_weight: float = float(self._artifact.get("clinical_weight", 0.30))
 
@@ -137,6 +143,8 @@ class BitePatternPredictor:
         if deep_vec is not None and self._skin_gate.is_ready:
             skin_gate_info = self._skin_gate.evaluate(pil_img, deep_vec)
             if not skin_gate_info["is_human_skin"]:
+                if preview:
+                    return {"is_human_skin": False, "box": None}
                 non_skin_conf = round(max(88.0, min(99.5, 100.0 - skin_gate_info["skin_probability"] * 0.25)), 2)
                 other_classes = [c for c in classes if c != "healthy_skin"]
                 rem_each = round((100.0 - non_skin_conf) / max(1, len(other_classes)), 2)
@@ -244,6 +252,14 @@ class BitePatternPredictor:
         probabilities, context_applied = apply_context_fusion(probabilities, context)
 
         top = probabilities[0]
+        if preview:
+            return {
+                "is_human_skin": True,
+                "predicted_class": top["class_id"],
+                "predicted_name": top["name"],
+                "confidence": top["probability"],
+                "box": None if top["class_id"] == "healthy_skin" else pattern_bounds(maps["lesion_mask"]),
+            }
         top_info = get_class_info(top["class_id"])
         visuals = generate_analysis_visuals(maps, out_size=320)
 

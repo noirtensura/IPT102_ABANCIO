@@ -45,12 +45,15 @@ DB_PATH = DATA_DIR / "history.db"
 ALLOWED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 ALLOWED_CHARTS = {"confusion_matrix.png", "class_performance.png", "feature_importance.png"}
 ALLOWED_SPLITS = {"train", "val", "test"}
+CAMERA_FRAME_BYTES = 512 * 1024
+CAMERA_FRAME_SIDE = 640
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # 10 MB upload limit
 
 predictor = BitePatternPredictor(MODELS_DIR / "model.joblib")
 train_lock = threading.Lock()
+prediction_lock = threading.Lock()
 
 
 @app.after_request
@@ -209,6 +212,7 @@ def api_health():
             "status": "ok",
             "engine": "python_sklearn_ensemble",
             "model_ready": predictor.is_ready,
+            "camera_ready": predictor.is_camera_ready,
             "dataset_images": sum(counts.get(split, 0) for split in ("train", "val", "test")) or dataset_info.get("total_images", 0),
         }
     )
@@ -238,6 +242,35 @@ def api_dataset_stats():
 @app.route("/api/model-metrics")
 def api_model_metrics():
     return jsonify(_read_model_metrics())
+
+
+@app.post("/api/camera-preview")
+def api_camera_preview():
+    if not predictor.is_camera_ready:
+        return jsonify({"error": "The live camera model is unavailable."}), 503
+    if request.mimetype != "image/jpeg":
+        return jsonify({"error": "Send a JPEG camera frame."}), 415
+    data = request.stream.read(CAMERA_FRAME_BYTES + 1)
+    if len(data) > CAMERA_FRAME_BYTES:
+        return jsonify({"error": "The camera frame is too large."}), 413
+    try:
+        with Image.open(io.BytesIO(data), formats=["JPEG"]) as frame:
+            if frame.width > CAMERA_FRAME_SIDE or frame.height > CAMERA_FRAME_SIDE:
+                return jsonify({"error": "The camera frame is too large."}), 413
+            if frame.width != frame.height:
+                return jsonify({"error": "Send a square camera frame."}), 422
+            frame.load()
+            if not prediction_lock.acquire(blocking=False):
+                return jsonify({"error": "The scanner is busy."}), 429
+            try:
+                return jsonify(predictor.predict(frame, preview=True))
+            except Exception:
+                app.logger.exception("Live camera prediction failed")
+                return jsonify({"error": "The live camera model is unavailable."}), 503
+            finally:
+                prediction_lock.release()
+    except (OSError, Image.DecompressionBombError):
+        return jsonify({"error": "Could not read the camera frame."}), 422
 
 
 @app.route("/api/predict", methods=["POST", "OPTIONS"])
@@ -292,7 +325,8 @@ def api_predict():
 
     assert pil_img is not None
     try:
-        result = predictor.predict(pil_img, context=context)
+        with prediction_lock:
+            result = predictor.predict(pil_img, context=context)
     except Exception as exc:
         return jsonify({"error": f"Classification failed: {exc}"}), 500
 

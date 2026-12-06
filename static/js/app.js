@@ -7,6 +7,9 @@ const cameraButton = byId("cameraButton");
 const uploadButton = byId("uploadButton");
 const cameraDialog = byId("cameraDialog");
 const cameraPreview = byId("cameraPreview");
+const cameraStatus = byId("cameraStatus");
+const cameraBox = byId("cameraBox");
+const cameraConfidence = byId("cameraConfidence");
 const captureButton = byId("captureButton");
 const photoHint = byId("scanStatus").textContent;
 const patternNames = {
@@ -23,6 +26,7 @@ const patternNames = {
 let previewUrl;
 let busy = false;
 let cameraRequest = 0;
+let cameraAnalysis;
 
 function setStatus(message, isError = false) {
   const status = byId("scanStatus");
@@ -163,8 +167,69 @@ async function scan(photo) {
   }
 }
 
+function drawCameraSquare(canvas, maxSide) {
+  const { videoWidth, videoHeight } = cameraPreview;
+  const side = Math.min(videoWidth, videoHeight);
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!side || cameraPreview.readyState < 2 || !context) return false;
+  canvas.width = canvas.height = Math.min(side, maxSide);
+  context.drawImage(cameraPreview, (videoWidth - side) / 2, (videoHeight - side) / 2,
+    side, side, 0, 0, canvas.width, canvas.height);
+  return true;
+}
+
+function showCameraResult(result) {
+  const [left, top, right, bottom] = result?.box ?? [];
+  const name = patternNames[result?.predicted_class] || result?.predicted_name;
+  const confidence = result?.confidence;
+  const showBox = !!name && Number.isFinite(confidence) && confidence >= 0 && confidence <= 100 &&
+    [left, top, right, bottom].every(Number.isFinite) && left >= 0 && top >= 0 &&
+    right <= 1 && bottom <= 1 && left < right && top < bottom;
+  cameraBox.hidden = cameraConfidence.hidden = !showBox;
+  if (showBox) {
+    Object.assign(cameraBox.style, {
+      left: `${left * 100}%`, top: `${top * 100}%`,
+      width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%`,
+    });
+    cameraConfidence.textContent = `${name} · ${confidence.toFixed(0)}% model confidence`;
+  }
+}
+
+async function scanCamera(signal) {
+  const canvas = document.createElement("canvas");
+  const endpoint = location.port === "5000" ? "/api/camera-preview" : "http://127.0.0.1:5000/api/camera-preview";
+  try {
+    while (!signal.aborted) {
+      if (drawCameraSquare(canvas, 480)) {
+        const frame = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+        if (signal.aborted) return;
+        if (!frame) throw new Error("Could not encode the camera frame.");
+        const response = await fetch(endpoint, {
+          method: "POST", body: frame, signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+        });
+        if (!response.ok && response.status !== 429) throw new Error("Live analysis unavailable.");
+        const result = response.ok ? await response.json() : null;
+        if (signal.aborted) return;
+        showCameraResult(result);
+        const hint = result?.is_human_skin === false
+          ? "Center the affected skin in the frame."
+          : "Hold the affected skin steady. Capture a photo for the full result.";
+        if (cameraStatus.textContent !== hint) cameraStatus.textContent = hint;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  } catch {
+    if (signal.aborted) return;
+    showCameraResult();
+    cameraStatus.textContent = "Live analysis unavailable. Open start_app.bat or capture a photo.";
+  }
+}
+
 function stopCamera() {
   cameraRequest++;
+  cameraAnalysis?.abort();
+  cameraAnalysis = undefined;
+  showCameraResult();
   cameraPreview.srcObject?.getTracks().forEach((track) => track.stop());
   cameraPreview.srcObject = null;
   captureButton.disabled = true;
@@ -178,8 +243,7 @@ cameraButton.addEventListener("click", async () => {
   }
 
   const request = ++cameraRequest;
-  const status = byId("cameraStatus");
-  status.textContent = "Starting camera…";
+  cameraStatus.textContent = "Starting camera…";
   cameraDialog.showModal();
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
@@ -191,10 +255,18 @@ cameraButton.addEventListener("click", async () => {
       return;
     }
     cameraPreview.srcObject = stream;
+    stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+      if (cameraPreview.srcObject !== stream) return;
+      stopCamera();
+      cameraDialog.close();
+      setStatus("Camera disconnected. You can upload a photo instead.", true);
+    }, { once: true });
     await cameraPreview.play();
     if (cameraDialog.open && request === cameraRequest) {
-      status.textContent = "Center the affected skin in the frame.";
+      cameraStatus.textContent = "Center the affected skin in the frame.";
       captureButton.disabled = false;
+      cameraAnalysis = new AbortController();
+      void scanCamera(cameraAnalysis.signal);
     }
   } catch (error) {
     if (!cameraDialog.open || request !== cameraRequest) return;
@@ -207,13 +279,9 @@ cameraButton.addEventListener("click", async () => {
 });
 
 captureButton.addEventListener("click", () => {
-  if (!cameraPreview.videoWidth || !cameraPreview.videoHeight) return;
   const request = cameraRequest;
-  const scale = Math.min(1, 1600 / Math.max(cameraPreview.videoWidth, cameraPreview.videoHeight));
   const frame = document.createElement("canvas");
-  frame.width = Math.round(cameraPreview.videoWidth * scale);
-  frame.height = Math.round(cameraPreview.videoHeight * scale);
-  frame.getContext("2d").drawImage(cameraPreview, 0, 0, frame.width, frame.height);
+  if (!drawCameraSquare(frame, 1600)) return;
   captureButton.disabled = true;
   frame.toBlob((blob) => {
     if (!cameraDialog.open || request !== cameraRequest) return;

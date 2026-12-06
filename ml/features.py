@@ -322,6 +322,21 @@ def _analyze_image_maps(pil_img: Image.Image) -> Dict[str, Any]:
     }
 
 
+def pattern_bounds(lesion_mask: np.ndarray) -> List[float] | None:
+    """Return padded, normalized bounds for the visible pattern in the analyzed square."""
+    ys, xs = np.nonzero(lesion_mask)
+    if xs.size < 10:
+        return None
+    height, width = lesion_mask.shape
+    padding = 5
+    return [
+        max(0, int(xs.min()) - padding) / width,
+        max(0, int(ys.min()) - padding) / height,
+        min(width, int(xs.max()) + 1 + padding) / width,
+        min(height, int(ys.max()) + 1 + padding) / height,
+    ]
+
+
 def extract_features_with_summary(image_source: Any) -> Tuple[np.ndarray, Dict[str, Any], Dict[str, Any]]:
     """Extract numeric ML feature vector, human-readable pattern summary, and internal maps."""
     pil_img = load_rgb_image(image_source)

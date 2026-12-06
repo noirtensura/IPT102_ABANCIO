@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f3f5f1">
   <title>BiteLens | Bite Scanner</title>
-  <link rel="stylesheet" href="static/css/styles.css?v=2">
-  <script type="module" src="static/js/app.js?v=2"></script>
+  <link rel="stylesheet" href="static/css/styles.css?v=3">
+  <script type="module" src="static/js/app.js?v=3"></script>
 </head>
 <body data-view="scan">
   <header class="topbar">
@@ -106,10 +106,14 @@
 
   <dialog id="cameraDialog" aria-labelledby="cameraHeading">
     <div class="dialog-header">
-      <h2 id="cameraHeading">Take a photo</h2>
+      <h2 id="cameraHeading">Scan with camera</h2>
       <form method="dialog"><button class="text-button" type="submit">Cancel</button></form>
     </div>
-    <video id="cameraPreview" autoplay muted playsinline aria-label="Camera preview"></video>
+    <div class="camera-frame">
+      <video id="cameraPreview" autoplay muted playsinline aria-label="Camera preview"></video>
+      <div id="cameraBox" aria-hidden="true" hidden></div>
+      <p id="cameraConfidence" hidden></p>
+    </div>
     <p id="cameraStatus" role="status"></p>
     <button class="button primary" type="button" id="captureButton" disabled>Capture and scan</button>
   </dialog>

@@ -37,6 +37,8 @@ The trained scanner uses `models/model.joblib` and `models/skin_gate.joblib`. Th
 - **Via XAMPP PHP (Recommended — Zero Extra Terminal Required):**
   1. Start **Apache** in the XAMPP Control Panel.
   2. Double-click `start_app.bat` or open **http://localhost/IPT_ABANCIO/**. XAMPP serves the scanner through `index.php` and runs model predictions through `api.php` and `ml/cli_bridge.py`.
+
+  Use `start_app.bat` for the live camera preview. It also starts the Python service on `127.0.0.1:5000`. The preview samples the square viewfinder and shows an estimated area of visible skin change with the model’s bite-pattern confidence. Camera frames enter scan history when you select **Capture and scan**.
 - **Or via Standalone Python Flask:** Run:
   ```powershell
   .\.venv\Scripts\python.exe app.py
