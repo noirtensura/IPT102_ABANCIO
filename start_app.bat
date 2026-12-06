@@ -1,7 +1,13 @@
 @echo off
+setlocal
 title BiteLens - Insect Bite Pattern Recognition ML App
-echo Starting BiteLens ML Web Application...
-echo Open http://127.0.0.1:5000 in your browser.
-start "" http://127.0.0.1:5000
-"%~dp0.venv\Scripts\python.exe" "%~dp0app.py"
-pause
+set "APP_URL=http://localhost/IPT_ABANCIO/"
+curl.exe --noproxy "*" --fail --silent --max-time 5 --output NUL "%APP_URL%"
+if errorlevel 1 (
+    echo Could not reach %APP_URL%
+    echo Start Apache in the XAMPP Control Panel, then run this launcher again.
+    pause
+    exit /b 1
+)
+echo Opening %APP_URL%
+start "" "%APP_URL%"

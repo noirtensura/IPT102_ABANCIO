@@ -1,6 +1,6 @@
 # BiteLens Insect Bite Image Dataset (Real Kaggle Dataset Ready for Training)
 
-This directory contains the deduplicated, leak-free **Kaggle Bug Bite Images** dataset (`moonfallidk/bug-bite-images`), organized in standard `ImageFolder` layout compatible with **BiteLens (`ml/train.py`)**, **PyTorch**, **TensorFlow/Keras**, and **YOLOv8-cls**.
+This directory holds the older prepared dataset and the non-skin negatives. The default bite training source is the separate `Datasets` folder. The table below describes the original Kaggle Bug Bite Images import. See [dataset metadata](dataset_info.json) for the prepared dataset sources and split counts.
 
 - **Source:** [Kaggle — moonfallidk/bug-bite-images](https://www.kaggle.com/datasets/moonfallidk/bug-bite-images)
 - **Total Unique Valid Photos:** **1,272 RGB JPEG images** across **8 classes** (56 exact MD5 duplicates removed to prevent train/test leakage)
@@ -30,7 +30,7 @@ This directory contains the deduplicated, leak-free **Kaggle Bug Bite Images** d
 .\.venv\Scripts\python.exe scripts\prepare_dataset.py --validate-only
 
 # Train the Hybrid ConvNeXt-Tiny + Clinical Vision Ensemble
-.\.venv\Scripts\python.exe ml\train.py
+.\.venv\Scripts\python.exe ml\train.py --dataset-dir dataset
 ```
 
 > **Educational Notice:** This dataset and trained model are intended solely for educational demonstration of machine learning pattern recognition and are not validated for clinical diagnosis.

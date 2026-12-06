@@ -1,7 +1,7 @@
 """BiteLens — Insect Bite Pattern Recognition & Classification System (Flask Web App).
 
 Provides:
-- Flagship landing page (served from root `index.html`, also directly XAMPP-compatible)
+- Single-screen scanner (served from `index.html` by Flask and XAMPP)
 - Image upload & one-click test sample classification API (with CORS for XAMPP frontend)
 - Image processing visualizations (erythema heatmap & pattern geometry overlay)
 - SQLite-backed prediction history with filtering, detail view, deletion, and CSV export
@@ -203,12 +203,13 @@ def index():
 @app.route("/api/health")
 def api_health():
     dataset_info = _read_dataset_info()
+    counts = _read_model_metrics().get("dataset_counts", {})
     return jsonify(
         {
             "status": "ok",
             "engine": "python_sklearn_ensemble",
             "model_ready": predictor.is_ready,
-            "dataset_images": dataset_info.get("total_images", 0),
+            "dataset_images": sum(counts.get(split, 0) for split in ("train", "val", "test")) or dataset_info.get("total_images", 0),
         }
     )
 
@@ -454,7 +455,7 @@ def api_retrain():
     if not train_lock.acquire(blocking=False):
         return jsonify({"error": "Model training is already in progress."}), 409
     try:
-        metrics = train_model(dataset_dir=DATASET_DIR, models_dir=MODELS_DIR, seed=42)
+        metrics = train_model(models_dir=MODELS_DIR, seed=42)
         predictor.load(force=True)
         return jsonify({"status": "trained", "metrics": _read_model_metrics(), "summary": metrics["test_metrics"]})
     except Exception as exc:

@@ -4,8 +4,7 @@ Architecture (when PyTorch + Torchvision are installed):
 - Pretrained ConvNeXt-Tiny backbone (768-d semantic visual embeddings, locally cached in
   `models/torch_cache/` for 100% offline XAMPP/Flask inference)
 - Combined with 116 domain-specific clinical dermatological features (`ml/features.py`)
-- Multi-view training augmentation (6 views per training photo, strictly on `train` split)
-- Test-Time Augmentation (3-view average) on `val`, `test`, and live predictions
+- Three views per training photo, with original and mirrored views for evaluation
 - Calibrated Soft-Voting Ensemble: Multinomial Logistic Regression + Calibrated RBF-SVC + MLP
 """
 
@@ -49,6 +48,7 @@ if str(ROOT_DIR) not in sys.path:
 from ml.backbone import generate_training_views, get_embedder, is_torch_available
 from ml.features import extract_features, get_feature_names, load_rgb_image
 from ml.knowledge_base import CLASSES, get_class_info
+from ml.local_datasets import LOCAL_DATASETS_DIR, is_local_dataset, load_bite_splits
 
 SUPPORTED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 CLINICAL_WEIGHT = 0.30
@@ -110,6 +110,7 @@ def _extract_split_features(
 
     if augment_train:
         pil_batch: List[Image.Image] = []
+        print(f"[train] Computing augmented ConvNeXt-Tiny features for {len(paths)} training images...")
         for idx, img_path in enumerate(paths):
             try:
                 pil_img = load_rgb_image(img_path)
@@ -124,11 +125,15 @@ def _extract_split_features(
             except Exception as exc:
                 print(f"[warn] Skipping unreadable image {img_path}: {exc}")
 
-        if use_deep and embedder is not None and pil_batch:
-            print(f"[train] Computing ConvNeXt-Tiny embeddings for {len(pil_batch)} augmented training views...")
-            deep_arr = embedder.embed_pil_batch(pil_batch, batch_size=32)
-        else:
-            deep_arr = np.empty((len(clin_list), 0), dtype=np.float32)
+            if embedder is not None and len(pil_batch) >= 96:
+                deep_list.append(embedder.embed_pil_batch(pil_batch, batch_size=32))
+                pil_batch.clear()
+                if len(deep_list) % 5 == 0:
+                    print(f"[train] Processed {idx + 1}/{len(paths)} training images.", flush=True)
+
+        if embedder is not None and pil_batch:
+            deep_list.append(embedder.embed_pil_batch(pil_batch, batch_size=32))
+        deep_arr = np.vstack(deep_list) if deep_list else np.empty((len(clin_list), 0), dtype=np.float32)
 
         return deep_arr, np.vstack(clin_list), np.array(y_list, dtype=np.int64)
 
@@ -298,22 +303,39 @@ def _plot_feature_importance(
 
 
 def train_model(
-    dataset_dir: Path = ROOT_DIR / "dataset",
+    dataset_dir: Path = LOCAL_DATASETS_DIR,
     models_dir: Path = ROOT_DIR / "models",
     seed: int = 42,
 ) -> Dict:
     t0 = time.perf_counter()
     models_dir.mkdir(parents=True, exist_ok=True)
-    classes = _discover_classes(dataset_dir)
     feature_names = get_feature_names()
     use_deep = is_torch_available()
+    source_splits = None
+    if is_local_dataset(dataset_dir):
+        splits = load_bite_splits(dataset_dir)
+        training_labels = {image.label for image in splits["train"]}
+        classes = [label for label in CLASSES if label in training_labels]
+        if len(classes) < 2 or any(image.label not in training_labels for images in splits.values() for image in images):
+            raise ValueError("Every bite category needs training images after deduplication, with at least two categories total.")
+        class_indices = {label: i for i, label in enumerate(classes)}
+        (train_paths, y_train_raw), (val_paths, y_val_raw), (test_paths, y_test_raw) = (
+            ([image.path for image in images], np.asarray([class_indices[image.label] for image in images], dtype=np.int64))
+            for images in splits.values()
+        )
+        source_splits = {
+            source: {split: sum(image.source == source for image in images) for split, images in splits.items()}
+            for source in sorted({image.source for images in splits.values() for image in images})
+        }
+        print(f"[train] Retained local images by source: {source_splits}")
+    else:
+        classes = _discover_classes(dataset_dir)
+        train_paths, y_train_raw = _collect_split_paths(dataset_dir, "train", classes)
+        val_paths, y_val_raw = _collect_split_paths(dataset_dir, "val", classes)
+        test_paths, y_test_raw = _collect_split_paths(dataset_dir, "test", classes)
 
     print(f"[train] Discovered {len(classes)} classes: {classes}")
     print(f"[train] Pipeline mode: {'Hybrid ConvNeXt-Tiny + Clinical Vision' if use_deep else 'Clinical Vision Ensemble'}")
-
-    train_paths, y_train_raw = _collect_split_paths(dataset_dir, "train", classes)
-    val_paths, y_val_raw = _collect_split_paths(dataset_dir, "val", classes)
-    test_paths, y_test_raw = _collect_split_paths(dataset_dir, "test", classes)
 
     if not train_paths:
         raise ValueError("No training images found in dataset/train/.")
@@ -495,6 +517,9 @@ def train_model(
         "confusion_matrix": cm.tolist(),
         "top_features": top_features,
     }
+    if source_splits is not None:
+        metrics["dataset_root"] = dataset_dir.name
+        metrics["dataset_sources"] = source_splits
 
     artifact = {
         "pipeline": pipeline,
@@ -507,7 +532,7 @@ def train_model(
         "metrics": metrics,
     }
     joblib.dump(artifact, models_dir / "model.joblib")
-    (models_dir / "metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    (models_dir / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     print(
         f"[train] Complete in {elapsed:.2f}s | "
@@ -519,7 +544,7 @@ def train_model(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Train the Insect Bite Pattern Recognition ML model.")
-    parser.add_argument("--dataset-dir", type=Path, default=ROOT_DIR / "dataset")
+    parser.add_argument("--dataset-dir", type=Path, default=LOCAL_DATASETS_DIR)
     parser.add_argument("--models-dir", type=Path, default=ROOT_DIR / "models")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()

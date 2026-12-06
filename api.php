@@ -81,7 +81,7 @@ function invoke_python_bridge(array $payload): array
     $process = @proc_open($cmd, $descriptors, $pipes, __DIR__);
     if (!is_resource($process)) {
         send_json_error(
-            'Unable to start Python interpreter from PHP. Ensure Python is installed or run start_app.bat.',
+            'Unable to start Python interpreter from PHP. Check the project virtual environment or install Python.',
             500
         );
     }

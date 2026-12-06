@@ -61,12 +61,13 @@ class DeepVisionEmbedder:
     def embed_pil_batch(self, images: List[Image.Image], batch_size: int = 32) -> np.ndarray:
         """Compute L2-normalized float32 embeddings (N, 768) for a list of PIL RGB images."""
         torch = self._torch
-        tensors = [self.preprocess(img.convert("RGB")) for img in images]
         all_vecs: List[np.ndarray] = []
-        total = len(tensors)
+        total = len(images)
         with torch.inference_mode():
             for i in range(0, total, batch_size):
-                batch = torch.stack(tensors[i : i + batch_size])
+                batch = torch.stack([
+                    self.preprocess(img.convert("RGB")) for img in images[i : i + batch_size]
+                ])
                 feats = self.model(batch).cpu().numpy().astype(np.float32)
                 norms = np.linalg.norm(feats, axis=1, keepdims=True) + 1e-8
                 all_vecs.append(feats / norms)

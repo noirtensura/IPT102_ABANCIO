@@ -2,19 +2,17 @@
 
 Combines:
   1. ConvNeXt-Tiny 768-d semantic embeddings (reused with ~0ms extra backbone cost!)
-  2. Top-K cosine similarity to our 1,007 real human-skin training embeddings (catches
-     unseen non-skin categories even outside the negative training set!)
+  2. Top-K cosine similarity to the human-skin training embeddings
   3. Fitzpatrick I-VI inclusive YCbCr/HSV/RGB skin chromaticity & digital-graphic
      flatness features (catches screenshots, text docs, charts, walls, foliage, sky)
   4. Supervised Calibrated Binary Ensemble (Logistic Regression + Calibrated RBF-SVC)
 
-Threshold is calibrated strictly on `dataset/val/` so that >=98.5% of real human skin
-photos across all Fitzpatrick skin tones pass through to the 8-class bite classifier,
-while non-human-skin uploads are cleanly flagged and classified as `No Bite`.
+Validation images set the threshold for screening likely human-skin photos.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -43,9 +41,11 @@ os.environ.setdefault("TORCH_HOME", str(ROOT_DIR / "models" / "torch_cache"))
 
 from ml.backbone import get_embedder
 from ml.features import load_rgb_image
+from ml.local_datasets import LOCAL_DATASETS_DIR, is_local_dataset, research_skin_splits
 
 SUPPORTED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 DEFAULT_SKIN_GATE_PATH = ROOT_DIR / "models" / "skin_gate.joblib"
+RESEARCH_MODELS_DIR = Path.home() / "BiteLens-training" / "ddi-skin-filter"
 
 
 def extract_skin_color_features(pil_img: Image.Image) -> Tuple[np.ndarray, Dict[str, float]]:
@@ -147,9 +147,10 @@ def _compute_knn_ood_features(
 ) -> np.ndarray:
     """Compute top-10 nearest-neighbor cosine similarity & centroid similarity to real skin."""
     sims = deep_vecs @ ref_skin_vecs.T  # (N, M)
-    if exclude_self and sims.shape[0] == sims.shape[1]:
-        np.fill_diagonal(sims, -1.0)
-    top_k = np.sort(sims, axis=1)[:, -10:]
+    if exclude_self:
+        np.fill_diagonal(sims, -np.inf)
+    k = min(10, sims.shape[1] - int(exclude_self))
+    top_k = np.sort(sims, axis=1)[:, -k:]
     knn_mean = np.mean(top_k, axis=1, keepdims=True)
     knn_max = np.max(top_k, axis=1, keepdims=True)
     centroid_sim = (deep_vecs @ ref_centroid.reshape(-1, 1))
@@ -163,7 +164,7 @@ def _collect_skin_paths(dataset_dir: Path, split: str) -> List[Path]:
     paths: List[Path] = []
     for cdir in sorted(p for p in sdir.iterdir() if p.is_dir()):
         for f in sorted(cdir.iterdir()):
-            if f.suffix.lower() in SUPPORTED_EXTS:
+            if f.is_file() and f.suffix.lower() in SUPPORTED_EXTS:
                 paths.append(f)
     return paths
 
@@ -255,24 +256,36 @@ class HumanSkinGate:
 
 
 def train_skin_gate(
-    dataset_dir: Path = ROOT_DIR / "dataset",
+    dataset_dir: Path = LOCAL_DATASETS_DIR,
     nonskin_dir: Path = ROOT_DIR / "dataset" / "non_skin",
-    models_dir: Path = ROOT_DIR / "models",
+    models_dir: Path | None = None,
     seed: int = 42,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
-    models_dir.mkdir(parents=True, exist_ok=True)
+    local = is_local_dataset(dataset_dir)
+    if models_dir is None:
+        models_dir = RESEARCH_MODELS_DIR if local else DEFAULT_SKIN_GATE_PATH.parent
 
-    skin_tr = _collect_skin_paths(dataset_dir, "train")
-    skin_va = _collect_skin_paths(dataset_dir, "val")
-    skin_te = _collect_skin_paths(dataset_dir, "test")
+    ddi_counts = None
+    if local:
+        skin_splits, ddi_counts = research_skin_splits(dataset_dir)
+        skin_tr, skin_va, skin_te = (skin_splits[split] for split in ("train", "val", "test"))
+    else:
+        skin_tr, skin_va, skin_te = (_collect_skin_paths(dataset_dir, split) for split in ("train", "val", "test"))
 
     neg_tr = _collect_nonskin_paths(nonskin_dir, "train")
     neg_va = _collect_nonskin_paths(nonskin_dir, "val")
     neg_te = _collect_nonskin_paths(nonskin_dir, "test")
 
-    if not skin_tr or not neg_tr:
-        raise ValueError("Missing human skin or non_skin training images.")
+    for label, root, splits in (
+        ("human-skin", dataset_dir, (skin_tr, skin_va, skin_te)),
+        ("non-skin", nonskin_dir, (neg_tr, neg_va, neg_te)),
+    ):
+        for split, paths, minimum in zip(("train", "val", "test"), splits, (3, 1, 1)):
+            if len(paths) < minimum:
+                raise ValueError(f"Expected at least {minimum} {label} images for '{split}' under {root}; found {len(paths)}.")
+
+    models_dir.mkdir(parents=True, exist_ok=True)
 
     print(
         f"[skin_gate] Extracting features: skin(tr={len(skin_tr)}, va={len(skin_va)}, te={len(skin_te)}) "
@@ -374,6 +387,11 @@ def train_skin_gate(
         },
     }
 
+    if ddi_counts is not None:
+        metrics["dataset_root"] = dataset_dir.name
+        metrics["ddi_image_counts"] = ddi_counts
+        metrics["purpose"] = "Nonclinical research on human-skin screening"
+
     artifact = {
         "pipeline": pipeline,
         "ref_skin_vecs": tr_skin_d.astype(np.float16),
@@ -383,7 +401,7 @@ def train_skin_gate(
         "metrics": metrics,
     }
     joblib.dump(artifact, models_dir / "skin_gate.joblib")
-    (models_dir / "skin_gate_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
+    (models_dir / "skin_gate_metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     print(
         f"[skin_gate] DONE in {elapsed:.1f}s | th={best_th:.2f}, min_knn={min_knn_ood:.3f} | "
@@ -395,4 +413,9 @@ def train_skin_gate(
 
 
 if __name__ == "__main__":
-    train_skin_gate()
+    parser = argparse.ArgumentParser(description="Train the human-skin research filter from Datasets.")
+    parser.add_argument("--dataset-dir", type=Path, default=LOCAL_DATASETS_DIR)
+    parser.add_argument("--non-skin-dir", type=Path, default=ROOT_DIR / "dataset" / "non_skin")
+    parser.add_argument("--models-dir", type=Path)
+    args = parser.parse_args()
+    train_skin_gate(dataset_dir=args.dataset_dir, nonskin_dir=args.non_skin_dir, models_dir=args.models_dir)

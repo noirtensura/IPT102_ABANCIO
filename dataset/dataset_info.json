@@ -1,13 +1,13 @@
 {
-  "name": "BiteLens Combined Insect Bite Dataset (Kaggle1 + Roboflow + Kaggle2 Merged)",
-  "generated_at": "2026-11-29T20:12:07.029408+00:00",
+  "name": "BiteLens Combined Insect Bite Dataset (Kaggle Bug Bite Images + compatible spider-bite images)",
+  "generated_at": "2026-12-05T20:45:08.799747+00:00",
   "source_type": "real_photos_combined",
   "image_size": [
     224,
     224
   ],
   "format": "Real RGB JPEG Photos (Deduplicated ImageFolder: train/val/test)",
-  "total_images": 1445,
+  "total_images": 1383,
   "num_classes": 8,
   "classes": [
     "mosquito_bite",
@@ -20,40 +20,40 @@
     "healthy_skin"
   ],
   "splits": {
-    "train": 1007,
-    "val": 177,
-    "test": 261
+    "train": 954,
+    "val": 170,
+    "test": 259
   },
   "per_class": {
     "mosquito_bite": {
-      "train": 97,
-      "val": 17,
-      "test": 23,
-      "total": 137
+      "train": 93,
+      "val": 16,
+      "test": 21,
+      "total": 130
     },
     "flea_bite": {
-      "train": 129,
+      "train": 110,
       "val": 20,
       "test": 25,
-      "total": 174
+      "total": 155
     },
     "bed_bug_bite": {
-      "train": 137,
+      "train": 123,
       "val": 22,
       "test": 51,
-      "total": 210
+      "total": 196
     },
     "tick_bite": {
-      "train": 126,
-      "val": 23,
+      "train": 118,
+      "val": 21,
       "test": 35,
-      "total": 184
+      "total": 174
     },
     "ant_bite": {
-      "train": 103,
-      "val": 21,
+      "train": 95,
+      "val": 17,
       "test": 28,
-      "total": 152
+      "total": 140
     },
     "chigger_bite": {
       "train": 107,
@@ -73,5 +73,15 @@
       "test": 35,
       "total": 161
     }
+  },
+  "sources": [
+    "https://www.kaggle.com/datasets/moonfallidk/bug-bite-images",
+    "https://www.kaggle.com/datasets/hibatallahdjokhdem/bite-and-skin-lesion-images-dataset",
+    "https://github.com/fastai/imagenette"
+  ],
+  "non_skin_splits": {
+    "train": 562,
+    "val": 109,
+    "test": 109
   }
 }

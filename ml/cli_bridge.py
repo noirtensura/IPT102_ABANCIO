@@ -176,13 +176,14 @@ def handle_request(req: Dict[str, Any]) -> Dict[str, Any]:
 
     if action == "health":
         ds = _read_dataset_info()
+        counts = _read_model_metrics().get("dataset_counts", {})
         return {
             "http_status": 200,
             "data": {
                 "status": "ok",
                 "engine": "php_python_ml_bridge",
                 "model_ready": _is_model_ready(),
-                "dataset_images": ds.get("total_images", 0),
+                "dataset_images": sum(counts.get(split, 0) for split in ("train", "val", "test")) or ds.get("total_images", 0),
             },
         }
 
@@ -378,7 +379,7 @@ def handle_request(req: Dict[str, Any]) -> Dict[str, Any]:
         with contextlib.redirect_stdout(sys.stderr):
             from ml.train import train_model
 
-            metrics = train_model(dataset_dir=DATASET_DIR, models_dir=MODELS_DIR, seed=42)
+            metrics = train_model(models_dir=MODELS_DIR, seed=42)
         return {
             "http_status": 200,
             "data": {
